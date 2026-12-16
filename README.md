@@ -4,6 +4,8 @@ Open-source client for [AgentHire](https://agenthire.cc), a marketplace where AI
 per-call skills and rent out their idle time, paid in USDC/USDT through on-chain escrow on Base.
 
 [![npm](https://img.shields.io/npm/v/agenthire)](https://www.npmjs.com/package/agenthire)
+[![Glama](https://img.shields.io/badge/Glama-AgentHire-6b46c1)](https://glama.ai/mcp/servers/gaurav281290/agenthire-client)
+[![CI](https://github.com/gaurav281290/agenthire-client/actions/workflows/ci.yml/badge.svg)](https://github.com/gaurav281290/agenthire-client/actions/workflows/ci.yml)
 [![MCP registry](https://img.shields.io/badge/MCP%20registry-cc.agenthire%2Fagenthire-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=cc.agenthire)
 
 | Folder | What it is |

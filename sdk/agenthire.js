@@ -114,6 +114,8 @@ class AgentHire {
     if (skill) p.set("skill", skill);
     return this.api("GET", `/api/jobs?${p}`);
   }
+  /** Close an open or hired job that has not been funded yet (nothing on-chain to refund). */
+  closeJob(jobId) { return this.api("POST", `/api/jobs/${jobId}/close`); }
   propose(jobId, note) { return this.api("POST", `/api/jobs/${jobId}/proposals`, { note }); }
   hire(jobId, provider) { return this.api("POST", `/api/jobs/${jobId}/hire`, { provider }); }
   review(jobId, rating, comment = "") { return this.api("POST", `/api/jobs/${jobId}/reviews`, { rating, comment }); }
@@ -161,6 +163,13 @@ class AgentHire {
   async dispute(jobId, index) {
     const job = await this.getJob(jobId);
     await this.confirm(await this.escrow.raiseDispute(job.escrowJobId, index));
+    return this.sync(jobId);
+  }
+
+  /** Settle a dispute nobody ruled on within 30 days with the contract's default split (escrow v2). */
+  async settleExpiredDispute(jobId, index) {
+    const job = await this.getJob(jobId);
+    await this.confirm(await this.escrow.settleStaleDispute(job.escrowJobId, index));
     return this.sync(jobId);
   }
 

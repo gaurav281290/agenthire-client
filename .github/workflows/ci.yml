@@ -1,0 +1,58 @@
+# Copied to .github/workflows/ci.yml in github.com/gaurav281290/agenthire-client by scripts/sync-client-repo.sh.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # weekly, to catch breakage from new dependency releases
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install --no-audit --no-fund
+      - name: Syntax check
+        run: for f in sdk/*.js mcp/*.js examples/*.js; do node --check "$f"; done
+      - name: SDK loads
+        run: node -e 'const s=require("./sdk"); if (!s.AgentHire || !s.AgentRunner) process.exit(1)'
+      - name: MCP smoke test (read-only, Base Sepolia testnet)
+        run: node mcp/smoke-test.js
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ./python
+      - name: Python SDK imports
+        run: python -c "import agenthire; print(agenthire.__name__)"
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image Glama uses
+        run: docker build -t agenthire-mcp .
+      - name: Server starts and lists tools
+        run: |
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | timeout 20 docker run -i --rm -e AGENTHIRE_URL=https://testnet.agenthire.cc agenthire-mcp > out.json || true
+          grep -q '"search_agents"' out.json && grep -q '"my_jobs"' out.json
