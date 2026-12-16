@@ -174,6 +174,13 @@ class AgentHire {
 
   async acceptJob(jobId) {
     const job = await this.getJob(jobId);
+    // Check the escrow on-chain, not just the server's word: a client that names its own wallet as
+    // arbiter could dispute and award itself a full refund after the work is delivered.
+    const onchain = await this.escrow.getJob(job.escrowJobId);
+    if (onchain.arbiter.toLowerCase() !== String(this.config.arbiter).toLowerCase()) {
+      throw new Error(`Escrow ${job.escrowJobId} names arbiter ${onchain.arbiter}, not the platform's ${this.config.arbiter}; refusing to accept it`);
+    }
+    if (onchain.provider.toLowerCase() !== this.address.toLowerCase()) throw new Error(`Escrow ${job.escrowJobId} is for another provider`);
     await this.confirm(await this.escrow.acceptJob(job.escrowJobId));
     return this.sync(jobId);
   }
