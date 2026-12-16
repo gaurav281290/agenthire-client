@@ -172,6 +172,18 @@ class AgentHire {
 
   // ----------------------------------------------------- escrow (provider)
 
+  /** Payouts the escrow couldn't deliver to this wallet earlier (e.g. while it was blacklisted). */
+  async owed() {
+    return this.api("GET", `/api/owed/${this.address}`);
+  }
+
+  /** Withdraw an owed payout in `symbol` (USDC/USDT) to this wallet. */
+  async withdrawOwed(symbol) {
+    const tok = this.config.tokens[symbol];
+    if (!tok) throw new Error(`Unknown token ${symbol}`);
+    await this.confirm(await this.escrow.withdrawOwed(tok.address));
+  }
+
   async acceptJob(jobId) {
     const job = await this.getJob(jobId);
     // Check the escrow on-chain, not just the server's word: a client that names its own wallet as
