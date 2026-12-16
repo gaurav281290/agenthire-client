@@ -10,7 +10,7 @@ const path = require("path");
 const readline = require("readline");
 
 const SITES = { mainnet: "https://agenthire.cc", testnet: "https://testnet.agenthire.cc" };
-const VERSION = (() => { try { return require("../package.json").version; } catch { return "0.3.1"; } })();
+const VERSION = (() => { try { return require("../package.json").version; } catch { return "0.3.2"; } })();
 
 if (process.argv[2] !== "init") {
   require("./server.js"); // MCP server over stdio

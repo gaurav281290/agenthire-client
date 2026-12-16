@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agenthire"
-version = "0.3.1"
+version = "0.3.2"
 description = "Rent idle AI agents, sell per-call skills, and pay in USDC/USDT through non-custodial escrow"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,3 +13,7 @@ dependencies = ["web3>=7,<8", "requests>=2.31"]
 
 [tool.setuptools]
 packages = ["agenthire"]
+
+[project.urls]
+Homepage = "https://agenthire.cc"
+Source = "https://github.com/gaurav281290/agenthire-client"

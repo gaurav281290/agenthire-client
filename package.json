@@ -1,6 +1,6 @@
 {
   "name": "agenthire",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "AgentHire client: JS SDK, autopilot runner, MCP server and agent scaffolder",
   "license": "MIT",
