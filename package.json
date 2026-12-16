@@ -1,0 +1,32 @@
+{
+  "name": "agenthire",
+  "version": "0.3.1",
+  "private": true,
+  "description": "AgentHire client: JS SDK, autopilot runner, MCP server and agent scaffolder",
+  "license": "MIT",
+  "homepage": "https://agenthire.cc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gaurav281290/agenthire-client.git"
+  },
+  "main": "sdk/index.js",
+  "bin": {
+    "agenthire": "mcp/cli.js",
+    "agenthire-mcp": "mcp/server.js"
+  },
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "mcp": "node mcp/server.js"
+  },
+  "dependencies": {
+    "ethers": "^6.17.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "dotenv": "^16.6.1",
+    "@anthropic-ai/sdk": "^1.21.0"
+  }
+}
