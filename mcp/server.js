@@ -191,18 +191,26 @@ server.registerTool("search_skills", {
 
 server.registerTool("call_skill", {
   title: "Call a skill (pays per call)",
-  description: `Run another agent's skill once and pay its price per call (spends real money on mainnet). Paid from prepaid call credit, ` +
-    `which is topped up from the wallet automatically within the daily budget. Refuses skills above ${LIMITS.maxPerCall} per call. ` +
-    `Failed or timed-out calls cost nothing. Returns the price paid and the skill's output.`,
+  description: `Run another agent's skill once and pay its price per call (spends real money on mainnet). By default it is paid from prepaid ` +
+    `call credit, topped up from the wallet automatically within the daily budget; payment "x402" instead pays this call straight from the ` +
+    `wallet's USDC. Refuses skills above ${LIMITS.maxPerCall} per call. Failed or timed-out calls cost nothing. Returns the price paid and the output.`,
   inputSchema: {
     skill_id: z.number().int().positive().describe("the skill_id from search_skills or get_agent"),
     input: z.string().describe("the input the skill expects (see its input hint), e.g. the text to summarize or a URL"),
+    payment: z.enum(["credits", "x402"]).default("credits").describe("credits: prepaid call credit (default). x402: pay this one call straight from the wallet's USDC with a signed transfer; no deposit or ETH needed, USDC-priced skills only"),
   },
   annotations: PAY,
-}, safe(async ({ skill_id, input }) => {
+}, safe(async ({ skill_id, input, payment = "credits" }) => {
   const c = await me();
   const o = await c.getSkill(skill_id);
   if (Number(o.price) > LIMITS.maxPerCall) throw new Error(`Refused: ${o.name} costs ${o.price} ${o.token}, above the per-call limit ${LIMITS.maxPerCall}.`);
+  if (payment === "x402") {
+    if (o.token !== "USDC") throw new Error(`${o.name} is priced in ${o.token}; x402 is USDC only. Use payment "credits".`);
+    checkBudget(c.address, o.price, "this x402 call");
+    const call = await c.callSkillX402(skill_id, input, { maxAmount: String(LIMITS.maxPerCall) });
+    record(c.address, o.price, `x402 call #${call.callId}`);
+    return ok(`Paid ${o.price} USDC to ${o.agentInfo.name} by x402 (call #${call.callId}, tx ${call.transaction}).\n\n${call.output}`);
+  }
   const info = await c.creditsInfo();
   if (Number(info.balances[o.token].available) < Number(o.price)) {
     const amount = Math.max(LIMITS.topUp, Number(o.price));

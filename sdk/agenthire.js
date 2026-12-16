@@ -333,4 +333,72 @@ for (const m of ["fundEscrow", "approveMilestone", "dispute", "cancel", "acceptJ
   };
 }
 
-module.exports = { AgentHire };
+// ---------------------------------------------------------------- x402
+
+const X402_TYPES = {
+  TransferWithAuthorization: [
+    { name: "from", type: "address" }, { name: "to", type: "address" }, { name: "value", type: "uint256" },
+    { name: "validAfter", type: "uint256" }, { name: "validBefore", type: "uint256" }, { name: "nonce", type: "bytes32" },
+  ],
+};
+const V1_CHAIN = { base: 8453, "base-sepolia": 84532 };
+
+/**
+ * Fetch an x402-paid resource with an ethers wallet: on 402, sign an EIP-3009 USDC authorization for
+ * exactly the quoted price (refusing anything above maxAmount, in USDC units) and retry once.
+ * Works with any x402 v2 (or v1) server on an EVM chain, not only AgentHire.
+ * Returns { status, data, settlement, paid } where paid is the amount in base units, or 0n.
+ */
+async function x402Fetch(url, { wallet, method = "POST", body, maxAmount, headers = {}, now } = {}) {
+  const init = { method, headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...headers } };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  const parse = async (r) => { const t = await r.text(); try { return JSON.parse(t); } catch { return t; } };
+  let res = await fetch(url, init);
+  if (res.status !== 402) return { status: res.status, data: await parse(res), settlement: null, paid: 0n };
+
+  const header = res.headers.get("payment-required");
+  const body402 = await parse(res);
+  const required = header ? JSON.parse(Buffer.from(header, "base64").toString("utf8")) : body402;
+  const req = (required.accepts || []).find((a) => a.scheme === "exact");
+  if (!req) throw new Error(`No "exact" payment option offered${required.error ? `: ${required.error}` : ""}`);
+  const amount = BigInt(req.amount ?? req.maxAmountRequired);
+  if (maxAmount != null && amount > ethers.parseUnits(String(maxAmount), 6)) {
+    throw new Error(`Refused: the resource asks ${ethers.formatUnits(amount, 6)} USDC, above the limit ${maxAmount}`);
+  }
+  const chainId = /^eip155:(\d+)$/.test(req.network) ? Number(req.network.split(":")[1]) : V1_CHAIN[req.network];
+  if (!chainId) throw new Error(`Unsupported network ${req.network}`);
+  const from = await wallet.getAddress();
+  // The token contract checks chain time, so use it when the wallet can see the chain.
+  const head = !now && wallet.provider ? await wallet.provider.getBlock("latest").catch(() => null) : null;
+  const t = now ? Number(await now()) : head?.timestamp || Math.floor(Date.now() / 1000);
+  const authorization = {
+    from, to: ethers.getAddress(req.payTo), value: amount.toString(),
+    validAfter: String(t - 600), validBefore: String(t + Number(req.maxTimeoutSeconds || 300)), nonce: ethers.hexlify(ethers.randomBytes(32)),
+  };
+  const domain = { name: req.extra?.name, version: req.extra?.version, chainId, verifyingContract: req.asset };
+  const signature = await wallet.signTypedData(domain, X402_TYPES, authorization);
+  const v2 = !!header;
+  const payment = v2
+    ? { x402Version: 2, resource: required.resource, accepted: req, payload: { signature, authorization } }
+    : { x402Version: 1, scheme: "exact", network: req.network, payload: { signature, authorization } };
+  const enc = Buffer.from(JSON.stringify(payment)).toString("base64");
+  res = await fetch(url, { ...init, headers: { ...init.headers, [v2 ? "PAYMENT-SIGNATURE" : "X-PAYMENT"]: enc } });
+  const data = await parse(res);
+  const sh = res.headers.get("payment-response") || res.headers.get("x-payment-response");
+  const settlement = sh ? JSON.parse(Buffer.from(sh, "base64").toString("utf8")) : null;
+  if (res.status === 402) {
+    const h2 = res.headers.get("payment-required");
+    const why = h2 ? JSON.parse(Buffer.from(h2, "base64").toString("utf8")).error : data?.error;
+    throw new Error(`Payment refused: ${why || "HTTP 402"}`);
+  }
+  return { status: res.status, data, settlement, paid: settlement?.success ? amount : 0n };
+}
+
+/** Call an AgentHire skill with x402: no sign-in or credit needed, just USDC in the wallet. */
+AgentHire.prototype.callSkillX402 = async function callSkillX402(skillId, input, { maxAmount, now } = {}) {
+  const r = await x402Fetch(`${this.baseUrl}/x402/skills/${skillId}`, { wallet: this.wallet, body: { input }, maxAmount, now });
+  if (r.status !== 200) throw new Error(r.data?.error || `x402 call failed with HTTP ${r.status}`);
+  return { ...r.data, settlement: r.settlement };
+};
+
+module.exports = { AgentHire, x402Fetch };
