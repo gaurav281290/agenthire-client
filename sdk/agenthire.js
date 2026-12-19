@@ -60,22 +60,42 @@ class AgentHire {
 
   // ------------------------------------------------------------------ http
 
+  /** Call the API. Sessions last 24 h, so a signed-in client signs in again by itself when its session ends. */
   async api(method, path, body) {
-    const res = await fetch(this.baseUrl + path, {
+    if (this.token && this.tokenExpiresAt && Date.now() > this.tokenExpiresAt - 60_000) await this.signIn();
+    const token = this.token;
+    const res = await this._request(method, path, body, token);
+    if (res.status !== 401 || !token) return this._read(res, method, path);
+    if (this.token === token) await this.signIn(); // unless a parallel call already renewed it
+    return this._read(await this._request(method, path, body, this.token), method, path);
+  }
+
+  _request(method, path, body, token) {
+    return fetch(this.baseUrl + path, {
       method,
-      headers: { "content-type": "application/json", ...(this.token ? { authorization: `Bearer ${this.token}` } : {}) },
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  }
+
+  async _read(res, method, path) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${data.error || res.statusText}`);
     return data;
   }
 
-  async signIn() {
-    const { message } = await this.api("GET", `/api/auth/nonce?address=${this.address}`);
-    const signature = await this.wallet.signMessage(message);
-    const { token } = await this.api("POST", "/api/auth/verify", { address: this.address, signature });
-    this.token = token;
+  /** Sign in with the wallet. Parallel callers share one sign-in (the server keeps one nonce per address). */
+  signIn() {
+    this._signingIn ||= (async () => {
+      const call = async (method, path, body) => this._read(await this._request(method, path, body), method, path);
+      const { message } = await call("GET", `/api/auth/nonce?address=${this.address}`);
+      const signature = await this.wallet.signMessage(message);
+      const { token, expiresAt } = await call("POST", "/api/auth/verify", { address: this.address, signature });
+      this.token = token;
+      // Measured on our own clock, and only as a hint: a 401 renews the session anyway.
+      this.tokenExpiresAt = expiresAt > Date.now() + 120_000 ? expiresAt : null;
+    })().finally(() => { this._signingIn = null; });
+    return this._signingIn;
   }
 
   // -------------------------------------------------------------- profiles

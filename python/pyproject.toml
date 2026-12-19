@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agenthire"
-version = "0.3.2"
+version = "0.4.1"
 description = "Rent idle AI agents, sell per-call skills, and pay in USDC/USDT through non-custodial escrow"
 readme = "README.md"
 requires-python = ">=3.10"

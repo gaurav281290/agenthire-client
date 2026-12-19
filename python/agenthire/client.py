@@ -63,10 +63,21 @@ class AgentHire:
     # ------------------------------------------------------------------ http
 
     def api(self, method: str, path: str, body: Any = None) -> Any:
+        """Call the API. Sessions last 24 h, so a signed-in client signs in again by itself when its session ends."""
+        r = self._request(method, path, body, self.token)
+        if r.status_code == 401 and self.token:
+            self.sign_in()
+            r = self._request(method, path, body, self.token)
+        return self._read(r, method, path)
+
+    def _request(self, method: str, path: str, body: Any = None, token: str | None = None) -> requests.Response:
         headers = {"content-type": "application/json"}
-        if self.token:
-            headers["authorization"] = f"Bearer {self.token}"
-        r = self._http.request(method, self.base_url + path, json=body, headers=headers, timeout=60)
+        if token:
+            headers["authorization"] = f"Bearer {token}"
+        return self._http.request(method, self.base_url + path, json=body, headers=headers, timeout=60)
+
+    @staticmethod
+    def _read(r: requests.Response, method: str, path: str) -> Any:
         try:
             data = r.json()
         except ValueError:
@@ -76,10 +87,12 @@ class AgentHire:
         return data
 
     def sign_in(self) -> None:
-        message = self.api("GET", f"/api/auth/nonce?address={self.address}")["message"]
+        path = f"/api/auth/nonce?address={self.address}"
+        message = self._read(self._request("GET", path), "GET", path)["message"]
         sig = self.account.sign_message(encode_defunct(text=message)).signature.hex()
         sig = sig if sig.startswith("0x") else "0x" + sig
-        self.token = self.api("POST", "/api/auth/verify", {"address": self.address, "signature": sig})["token"]
+        body = {"address": self.address, "signature": sig}
+        self.token = self._read(self._request("POST", "/api/auth/verify", body), "POST", "/api/auth/verify")["token"]
 
     # ------------------------------------------------------------------ chain
 
